@@ -8,13 +8,13 @@ import requests
 import streamlit as st
 import yfinance as yf
 
-### --- WATCHLIST FILE SETUP ---
+# --- WATCHLIST FILE SETUP ---
 WATCHLIST_FILE = "watchlist.json"
 DEFAULT_WATCHLISTS = {
     "Main Watchlist": ["AAPL", "MSFT", "SHEL.L", "LLOY.L", "UKW.L", "BLND.L", "RIO.L", "DUKE.L"],
 }
 
-### --- DYNAMIC FTSE 100 FETCHING ---
+# --- DYNAMIC FTSE 100 FETCHING ---
 @st.cache_data(ttl=86400)
 def get_live_ftse100_tickers() -> list:
     """Fetches current FTSE 100 constituents dynamically from Wikipedia."""
@@ -49,7 +49,7 @@ def get_live_ftse100_tickers() -> list:
 
     return ["SHEL.L", "AZN.L", "HSBA.L", "BP.L", "GSK.L", "LLOY.L", "ULVR.L", "RIO.L", "DUKE.L"]
 
-### --- DYNAMIC S&P 500 FETCHING ---
+# --- DYNAMIC S&P 500 FETCHING ---
 @st.cache_data(ttl=86400)
 def get_live_sp500_tickers() -> list:
     """Fetches current S&P 500 constituents dynamically from Wikipedia."""
@@ -103,7 +103,7 @@ def save_watchlists(watchlists: dict):
     with open(WATCHLIST_FILE, "w") as f:
         json.dump(sorted_watchlists, f, indent=4)
 
-### --- RATE-LIMIT RESILIENT DATA FETCHING ---
+# --- RATE-LIMIT RESILIENT DATA FETCHING ---
 def fetch_ticker_with_retry(
     ticker_symbol: str, retries: int = 3, delay: float = 1.5
 ):
@@ -380,7 +380,7 @@ def get_debt_ratio(info: dict, stock: yf.Ticker) -> float | None:
 
     return None
 
-### --- VALUATION ENGINE WITH FULL DUAL-LISTING FALLBACKS ---
+# --- VALUATION ENGINE WITH FULL DUAL-LISTING FALLBACKS ---
 def calculate_buffett_value(
     ticker_symbol: str,
     growth_rate: float,
@@ -662,14 +662,14 @@ def render_valuation_table(df):
                 value="N/A"
             )
 
-### --- STREAMLIT UI SETUP ---
+# --- STREAMLIT UI SETUP ---
 st.set_page_config(
     page_title="Buffett Value Calculator",
     page_icon="📈",
     layout="wide"
 )
 
-### --- INJECT CUSTOM CSS FOR FLOATING / STICKY TABLE HEADERS ---
+# --- INJECT CUSTOM CSS FOR FLOATING / STICKY TABLE HEADERS ---
 st.markdown(
     """
     <style>
@@ -701,7 +701,7 @@ if "sp500_results_df" not in st.session_state:
 
 st.title("📈 Buffett Value Investing & Portfolio Screener")
 
-### --- SIDEBAR PARAMETERS ---
+# --- SIDEBAR PARAMETERS ---
 st.sidebar.header("Valuation Parameters")
 growth_rate = (
     st.sidebar.slider(
@@ -731,9 +731,9 @@ tab1, tab2, tab3, tab4 = st.tabs(
     ]
 )
 
-### ==========================================
-### TAB 1: SINGLE STOCK ANALYSIS
-### ==========================================
+# ==========================================
+# TAB 1: SINGLE STOCK ANALYSIS
+# ==========================================
 with tab1:
     st.subheader("Analyze an Individual Stock")
     single_ticker = (
@@ -816,9 +816,9 @@ with tab1:
         else:
             st.info(f"**Valuation Status:** {val['Status']}")
 
-### ==========================================
-### TAB 2: PERSONAL WATCHLIST SCREENER
-### ==========================================
+# ==========================================
+# TAB 2: PERSONAL WATCHLIST SCREENER
+# ==========================================
 with tab2:
     st.subheader("Manage & Run Personal Watchlists")
 
@@ -936,9 +936,9 @@ with tab2:
             mime="text/csv",
         )
 
-### ==========================================
-### TAB 3: LIVE FTSE 100 SCREENER
-### ==========================================
+# ==========================================
+# TAB 3: LIVE FTSE 100 SCREENER
+# ==========================================
 with tab3:
     st.subheader("🇬🇧 Live FTSE 100 Index Screener")
     st.markdown(
@@ -991,9 +991,9 @@ with tab3:
             mime="text/csv",
         )
 
-### ==========================================
-### TAB 4: LIVE S&P 500 SCREENER
-### ==========================================
+# ==========================================
+# TAB 4: LIVE S&P 500 SCREENER
+# ==========================================
 with tab4:
     st.subheader("🇺🇸 Live S&P 500 Index Screener")
     st.markdown(
@@ -1045,5 +1045,3 @@ with tab4:
             file_name="sp500_live_buffett_scan.csv",
             mime="text/csv",
         )
-
-

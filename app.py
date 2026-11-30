@@ -626,8 +626,8 @@ def render_valuation_table(df):
 
     if "Div Yield (%)" in df.columns:
         valid_yield_df = df[
-            df["Div Yield (%)"].notna() & 
-            (df["Div Yield (%)"] != "N/A") & 
+            df["Div Yield (%)"].notna() &
+            (df["Div Yield (%)"] != "N/A") &
             (df["Div Yield (%)"] != "")
         ]
         valid_yields = pd.to_numeric(valid_yield_df["Div Yield (%)"], errors="coerce").dropna()
@@ -645,8 +645,8 @@ def render_valuation_table(df):
 
     if "Current Revenue Pred (%)" in df.columns:
         valid_rev_df = df[
-            df["Current Revenue Pred (%)"].notna() & 
-            (df["Current Revenue Pred (%)"] != "N/A") & 
+            df["Current Revenue Pred (%)"].notna() &
+            (df["Current Revenue Pred (%)"] != "N/A") &
             (df["Current Revenue Pred (%)"] != "")
         ]
         valid_rev_preds = pd.to_numeric(valid_rev_df["Current Revenue Pred (%)"], errors="coerce").dropna()
@@ -1047,6 +1047,7 @@ with tab4:
         )
 ```[cite: 4]
 
-### How to Apply It
-* **Overwrite your script:** Paste this code into the local file you pass to `streamlit run` (such as `ShareApp.py` or `ShareApp.txt`) and save it[cite: 4].
-* **Restart Streamlit:** Stop the running app (`Ctrl + C`) and start it again so it loads the updated script[cite: 4].
+### Quick Checklist Before Deploying
+* Copy from inside the code block above (not the surrounding message text) into `app.py`[cite: 4].
+* Make sure no backtick lines (` ``` `) appear anywhere inside `app.py`[cite: 4].
+* Commit and push to your repository so Streamlit Community Cloud picks up the change[cite: 4].

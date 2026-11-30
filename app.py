@@ -8,15 +8,13 @@ import requests
 import streamlit as st
 import yfinance as yf
 
-# --- WATCHLIST FILE SETUP ---
+### --- WATCHLIST FILE SETUP ---
 WATCHLIST_FILE = "watchlist.json"
-
 DEFAULT_WATCHLISTS = {
     "Main Watchlist": ["AAPL", "MSFT", "SHEL.L", "LLOY.L", "UKW.L", "BLND.L", "RIO.L", "DUKE.L"],
 }
 
-
-# --- DYNAMIC FTSE 100 FETCHING ---
+### --- DYNAMIC FTSE 100 FETCHING ---
 @st.cache_data(ttl=86400)
 def get_live_ftse100_tickers() -> list:
     """Fetches current FTSE 100 constituents dynamically from Wikipedia."""
@@ -28,7 +26,6 @@ def get_live_ftse100_tickers() -> list:
             "Chrome/120.0.0.0 Safari/537.36"
         )
     }
-
     try:
         response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
@@ -52,8 +49,7 @@ def get_live_ftse100_tickers() -> list:
 
     return ["SHEL.L", "AZN.L", "HSBA.L", "BP.L", "GSK.L", "LLOY.L", "ULVR.L", "RIO.L", "DUKE.L"]
 
-
-# --- DYNAMIC S&P 500 FETCHING ---
+### --- DYNAMIC S&P 500 FETCHING ---
 @st.cache_data(ttl=86400)
 def get_live_sp500_tickers() -> list:
     """Fetches current S&P 500 constituents dynamically from Wikipedia."""
@@ -65,7 +61,6 @@ def get_live_sp500_tickers() -> list:
             "Chrome/120.0.0.0 Safari/537.36"
         )
     }
-
     try:
         response = requests.get(url, headers=headers, timeout=10)
         response.raise_for_status()
@@ -88,21 +83,19 @@ def get_live_sp500_tickers() -> list:
 
     return ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "BRK-B", "JNJ", "JPM"]
 
-
 def load_watchlists() -> dict:
     """Loads all watchlists dictionary from local JSON file."""
     if os.path.exists(WATCHLIST_FILE):
         try:
             with open(WATCHLIST_FILE, "r") as f:
                 data = json.load(f)
-                if isinstance(data, list):
-                    return {"Main Watchlist": sorted(data)}
-                elif isinstance(data, dict) and data:
-                    return {k: sorted(v) for k, v in data.items()}
+            if isinstance(data, list):
+                return {"Main Watchlist": sorted(data)}
+            elif isinstance(data, dict) and data:
+                return {k: sorted(v) for k, v in data.items()}
         except Exception:
             return {k: sorted(v) for k, v in DEFAULT_WATCHLISTS.items()}
     return {k: sorted(v) for k, v in DEFAULT_WATCHLISTS.items()}
-
 
 def save_watchlists(watchlists: dict):
     """Saves watchlists dictionary to local JSON file, keeping ticker lists sorted."""
@@ -110,8 +103,7 @@ def save_watchlists(watchlists: dict):
     with open(WATCHLIST_FILE, "w") as f:
         json.dump(sorted_watchlists, f, indent=4)
 
-
-# --- RATE-LIMIT RESILIENT DATA FETCHING ---
+### --- RATE-LIMIT RESILIENT DATA FETCHING ---
 def fetch_ticker_with_retry(
     ticker_symbol: str, retries: int = 3, delay: float = 1.5
 ):
@@ -130,6 +122,39 @@ def fetch_ticker_with_retry(
                 break
     return None, {}
 
+def _normalize_date_value(val):
+    """Normalizes dates from yfinance calendar/events/timestamps into a datetime.date or None."""
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return None
+    if isinstance(val, (list, tuple, pd.Series, pd.Index)):
+        for item in val:
+            parsed = _normalize_date_value(item)
+            if parsed:
+                return parsed
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, pd.Timestamp):
+        return val.date()
+    if hasattr(val, "year") and hasattr(val, "month") and hasattr(val, "day"):
+        try:
+            return datetime(val.year, val.month, val.day).date()
+        except Exception:
+            return None
+    if isinstance(val, (int, float)):
+        try:
+            return pd.to_datetime(val, unit="s").date()
+        except Exception:
+            return None
+    if isinstance(val, str):
+        cleaned = val.strip()
+        if not cleaned or cleaned.upper() in {"N/A", "NONE", "NAN"}:
+            return None
+        try:
+            return pd.to_datetime(cleaned).date()
+        except Exception:
+            return None
+    return None
 
 def get_ex_dividend_info(stock: yf.Ticker) -> str:
     """Returns upcoming ex-dividend date if future, checking calendar, info, events, or fallback."""
@@ -139,12 +164,7 @@ def get_ex_dividend_info(stock: yf.Ticker) -> str:
     try:
         cal = stock.calendar
         if isinstance(cal, dict) and "Ex-Dividend Date" in cal:
-            ex_date = cal["Ex-Dividend Date"]
-            if ex_date:
-                if isinstance(ex_date, (datetime, pd.Timestamp)):
-                    candidate_date = ex_date.date()
-                elif isinstance(ex_date, str):
-                    candidate_date = pd.to_datetime(ex_date).date()
+            candidate_date = _normalize_date_value(cal["Ex-Dividend Date"])
     except Exception:
         pass
 
@@ -152,7 +172,7 @@ def get_ex_dividend_info(stock: yf.Ticker) -> str:
         try:
             ex_ts = stock.info.get("exDividendDate")
             if ex_ts:
-                candidate_date = pd.to_datetime(ex_ts, unit="s").date()
+                candidate_date = _normalize_date_value(ex_ts)
         except Exception:
             pass
 
@@ -187,6 +207,53 @@ def get_ex_dividend_info(stock: yf.Ticker) -> str:
 
     return "N/A"
 
+def get_next_earnings_date(stock: yf.Ticker, info: dict) -> str:
+    """Returns next earnings report date (YYYY-MM-DD) or fallback label if unavailable."""
+    today = datetime.now().date()
+    future_dates = []
+    past_dates = []
+
+    def record_date(raw_val):
+        d = _normalize_date_value(raw_val)
+        if d:
+            if d >= today:
+                future_dates.append(d)
+            else:
+                past_dates.append(d)
+
+    try:
+        cal = stock.calendar
+        if isinstance(cal, dict):
+            for key in ["Earnings Date", "Earnings Start Date", "Earnings End Date"]:
+                if key in cal:
+                    record_date(cal[key])
+        elif isinstance(cal, pd.DataFrame) and not cal.empty:
+            for row_label in ["Earnings Date", "Earnings Start Date", "Earnings End Date"]:
+                if row_label in cal.index:
+                    for val in cal.loc[row_label].tolist():
+                        record_date(val)
+    except Exception:
+        pass
+
+    if not future_dates:
+        try:
+            earnings_dates_df = stock.get_earnings_dates(limit=8)
+            if isinstance(earnings_dates_df, pd.DataFrame) and not earnings_dates_df.empty:
+                for idx_val in earnings_dates_df.index:
+                    record_date(idx_val)
+        except Exception:
+            pass
+
+    if not future_dates and isinstance(info, dict):
+        for key in ["earningsTimestampStart", "earningsTimestamp", "earningsTimestampEnd"]:
+            if key in info:
+                record_date(info.get(key))
+
+    if future_dates:
+        return min(future_dates).strftime("%Y-%m-%d")
+    if past_dates:
+        return f"{max(past_dates).strftime('%Y-%m-%d')} (Last Known)"
+    return "N/A"
 
 def get_dividend_yield(info: dict) -> float:
     """Extracts annual dividend yield as a percentage, reliably handling UK pence (GBX/GBp) vs pounds."""
@@ -207,7 +274,7 @@ def get_dividend_yield(info: dict) -> float:
             calculated_yield = (div_rate / price) * 100
             if 0.1 <= calculated_yield <= 50.0:
                 return round(calculated_yield, 2)
-            
+
             calculated_yield_adjusted = ((div_rate * 100.0) / price) * 100
             if 0.1 <= calculated_yield_adjusted <= 50.0:
                 return round(calculated_yield_adjusted, 2)
@@ -217,7 +284,6 @@ def get_dividend_yield(info: dict) -> float:
                 return round(calculated_yield, 2)
 
     return 0.00
-
 
 def get_annual_price_change(stock: yf.Ticker, retries: int = 3, delay: float = 1.5) -> float | None:
     """Calculates the 1-year trailing percentage change in share price with retry and backoff logic."""
@@ -238,14 +304,12 @@ def get_annual_price_change(stock: yf.Ticker, retries: int = 3, delay: float = 1
                 time.sleep(delay)
     return None
 
-
 def get_pe_ratio(info: dict) -> float | None:
     """Extracts trailing or forward P/E ratio rounded to 2 decimal places."""
     pe = info.get("trailingPE") or info.get("forwardPE")
     if isinstance(pe, (int, float)) and pe > 0:
         return round(float(pe), 2)
     return None
-
 
 def get_return_on_equity(info: dict) -> float | None:
     """Extracts Return on Equity as a percentage rounded to 2 decimal places."""
@@ -256,7 +320,6 @@ def get_return_on_equity(info: dict) -> float | None:
         return round(roe, 2)
     return None
 
-
 def get_debt_to_equity(info: dict, stock: yf.Ticker) -> float | None:
     """Extracts Debt to Equity ratio, checking quarterly balance sheet as fallback."""
     dte = info.get("debtToEquity")
@@ -264,7 +327,7 @@ def get_debt_to_equity(info: dict, stock: yf.Ticker) -> float | None:
         if dte > 10.0:
             return round(dte / 100.0, 2)
         return round(dte, 2)
-    
+
     try:
         bs = stock.quarterly_balance_sheet
         if bs.empty:
@@ -276,7 +339,7 @@ def get_debt_to_equity(info: dict, stock: yf.Ticker) -> float | None:
                 if key in bs.index:
                     total_debt = bs.loc[key].iloc[0]
                     break
-            
+
             total_equity = None
             for key in ["Total Stockholder Equity", "Stockholders Equity", "Common Stock Equity"]:
                 if key in bs.index:
@@ -287,18 +350,17 @@ def get_debt_to_equity(info: dict, stock: yf.Ticker) -> float | None:
                 return round(total_debt / total_equity, 2)
     except Exception:
         pass
-        
-    return None
 
+    return None
 
 def get_debt_ratio(info: dict, stock: yf.Ticker) -> float | None:
     """Calculates Debt Ratio (Total Liabilities / Total Assets), utilizing latest quarterly balance sheet."""
     total_liab = info.get("totalLiab") or info.get("totalDebt")
     total_assets = info.get("totalAssets")
-    
+
     if total_liab and total_assets and total_assets > 0:
         return round(total_liab / total_assets, 2)
-        
+
     try:
         bs = stock.quarterly_balance_sheet
         if bs.empty:
@@ -307,7 +369,7 @@ def get_debt_ratio(info: dict, stock: yf.Ticker) -> float | None:
         if not bs.empty:
             liab_key = next((k for k in ["Total Liabilities Net Minority Interest", "Total Liab", "Total Liabilities"] if k in bs.index), None)
             assets_key = next((k for k in ["Total Assets"] if k in bs.index), None)
-            
+
             if liab_key and assets_key:
                 latest_liab = bs.loc[liab_key].iloc[0]
                 latest_assets = bs.loc[assets_key].iloc[0]
@@ -318,8 +380,7 @@ def get_debt_ratio(info: dict, stock: yf.Ticker) -> float | None:
 
     return None
 
-
-# --- VALUATION ENGINE WITH FULL DUAL-LISTING FALLBACKS ---
+### --- VALUATION ENGINE WITH FULL DUAL-LISTING FALLBACKS ---
 def calculate_buffett_value(
     ticker_symbol: str,
     growth_rate: float,
@@ -351,6 +412,7 @@ def calculate_buffett_value(
             "Annual Price Chg (%)": None,
             "Current Revenue Pred (%)": None,
             "Ex-Div Date": "N/A",
+            "Next Earnings Date": "N/A",
             "Status": "ERROR (Rate-Limited/Unavailable)",
         }
 
@@ -364,9 +426,10 @@ def calculate_buffett_value(
         current_price = current_price / 100.0
 
     ex_div_date_str = get_ex_dividend_info(stock)
+    next_earnings_date_str = get_next_earnings_date(stock, info)
     div_yield_pct = get_dividend_yield(info)
     annual_price_chg = get_annual_price_change(stock)
-    
+
     # Calculate current revenue prediction (%): Annual Price Change + Dividend Yield
     current_rev_pred = None
     if annual_price_chg is not None and div_yield_pct is not None:
@@ -381,7 +444,7 @@ def calculate_buffett_value(
     # --- SHARES OUTSTANDING FALLBACK ---
     shares_outstanding = info.get("sharesOutstanding")
     market_cap = info.get("marketCap")
-    
+
     if not shares_outstanding and market_cap and current_price and current_price > 0:
         shares_outstanding = market_cap / current_price
 
@@ -404,6 +467,7 @@ def calculate_buffett_value(
             "Annual Price Chg (%)": annual_price_chg,
             "Current Revenue Pred (%)": current_rev_pred,
             "Ex-Div Date": ex_div_date_str,
+            "Next Earnings Date": next_earnings_date_str,
             "Status": "ERROR (Missing Price/Shares)",
         }
 
@@ -463,6 +527,7 @@ def calculate_buffett_value(
             "Annual Price Chg (%)": annual_price_chg,
             "Current Revenue Pred (%)": current_rev_pred,
             "Ex-Div Date": ex_div_date_str,
+            "Next Earnings Date": next_earnings_date_str,
             "Status": "N/A (Data Unavailable)",
         }
 
@@ -521,9 +586,9 @@ def calculate_buffett_value(
         "Annual Price Chg (%)": annual_price_chg,
         "Current Revenue Pred (%)": current_rev_pred,
         "Ex-Div Date": ex_div_date_str,
+        "Next Earnings Date": next_earnings_date_str,
         "Status": status,
     }
-
 
 def render_valuation_table(df):
     def color_status(val):
@@ -558,7 +623,7 @@ def render_valuation_table(df):
 
     # --- Display Summary Metrics at the end of the table (Excluding missing/N/A entries) ---
     col_m1, col_m2 = st.columns(2)
-    
+
     if "Div Yield (%)" in df.columns:
         valid_yield_df = df[
             df["Div Yield (%)"].notna() & 
@@ -597,13 +662,14 @@ def render_valuation_table(df):
                 value="N/A"
             )
 
-
-# --- STREAMLIT UI SETUP ---
+### --- STREAMLIT UI SETUP ---
 st.set_page_config(
-    page_title="Buffett Value Calculator", page_icon="📈", layout="wide"
+    page_title="Buffett Value Calculator",
+    page_icon="📈",
+    layout="wide"
 )
 
-# --- INJECT CUSTOM CSS FOR FLOATING / STICKY TABLE HEADERS ---
+### --- INJECT CUSTOM CSS FOR FLOATING / STICKY TABLE HEADERS ---
 st.markdown(
     """
     <style>
@@ -622,44 +688,35 @@ st.markdown(
 
 if "watchlists" not in st.session_state:
     st.session_state.watchlists = load_watchlists()
-
 if "active_watchlist_name" not in st.session_state:
     st.session_state.active_watchlist_name = list(st.session_state.watchlists.keys())[0]
-
 if "single_val_result" not in st.session_state:
     st.session_state.single_val_result = None
-
 if "watchlist_results_df" not in st.session_state:
     st.session_state.watchlist_results_df = None
-
 if "ftse_results_df" not in st.session_state:
     st.session_state.ftse_results_df = None
-
 if "sp500_results_df" not in st.session_state:
     st.session_state.sp500_results_df = None
 
-
 st.title("📈 Buffett Value Investing & Portfolio Screener")
 
-# --- SIDEBAR PARAMETERS ---
+### --- SIDEBAR PARAMETERS ---
 st.sidebar.header("Valuation Parameters")
 growth_rate = (
     st.sidebar.slider(
         "Expected 10Y Growth Rate (%)", 0.0, 30.0, 8.0, step=0.5
-    )
-    / 100.0
+    ) / 100.0
 )
 discount_rate = (
     st.sidebar.slider(
         "Target Discount Rate (%)", 5.0, 20.0, 10.0, step=0.5
-    )
-    / 100.0
+    ) / 100.0
 )
 terminal_rate = (
     st.sidebar.slider(
         "Terminal Growth Rate (%)", 0.0, 5.0, 2.5, step=0.25
-    )
-    / 100.0
+    ) / 100.0
 )
 margin_of_safety = (
     st.sidebar.slider("Margin of Safety (%)", 0, 50, 25, step=5) / 100.0
@@ -674,14 +731,15 @@ tab1, tab2, tab3, tab4 = st.tabs(
     ]
 )
 
-# ==========================================
-# TAB 1: SINGLE STOCK ANALYSIS
-# ==========================================
+### ==========================================
+### TAB 1: SINGLE STOCK ANALYSIS
+### ==========================================
 with tab1:
     st.subheader("Analyze an Individual Stock")
     single_ticker = (
         st.text_input(
-            "Enter Ticker Symbol (e.g., AAPL, RIO.L, UKW.L, BLND.L, DUKE.L)", value="DUKE.L"
+            "Enter Ticker Symbol (e.g., AAPL, RIO.L, UKW.L, BLND.L, DUKE.L)",
+            value="DUKE.L"
         )
         .strip()
         .upper()
@@ -702,7 +760,7 @@ with tab1:
         curr = val["Currency"]
         st.subheader(f"{val['Company']} ({val['Ticker']}) — Sector: {val['Sector']}")
 
-        col1, col2, col3, col4, col5, col6, col7, col8, col9, col10, col11, col12 = st.columns(12)
+        col1, col2, col3, col4, col5, col6, col7, col8, col9, col10, col11, col12, col13 = st.columns(13)
         col1.metric(
             "Current Price",
             f"{curr}{val['Price']:.2f}" if val["Price"] is not None else "N/A",
@@ -734,6 +792,7 @@ with tab1:
         col10.metric("1Y Price Chg", f"{val['Annual Price Chg (%)']:.2f}%" if isinstance(val["Annual Price Chg (%)"], (int, float)) else "N/A")
         col11.metric("Revenue Pred", f"{val['Current Revenue Pred (%)']:.2f}%" if isinstance(val["Current Revenue Pred (%)"], (int, float)) else "N/A")
         col12.metric("Ex-Div Date", val["Ex-Div Date"])
+        col13.metric("Next Earnings", val.get("Next Earnings Date", "N/A"))
 
         st.divider()
 
@@ -757,9 +816,9 @@ with tab1:
         else:
             st.info(f"**Valuation Status:** {val['Status']}")
 
-# ==========================================
-# TAB 2: PERSONAL WATCHLIST SCREENER
-# ==========================================
+### ==========================================
+### TAB 2: PERSONAL WATCHLIST SCREENER
+### ==========================================
 with tab2:
     st.subheader("Manage & Run Personal Watchlists")
 
@@ -877,13 +936,13 @@ with tab2:
             mime="text/csv",
         )
 
-# ==========================================
-# TAB 3: LIVE FTSE 100 SCREENER
-# ==========================================
+### ==========================================
+### TAB 3: LIVE FTSE 100 SCREENER
+### ==========================================
 with tab3:
     st.subheader("🇬🇧 Live FTSE 100 Index Screener")
     st.markdown(
-        "Fetches the **live FTSE 100 index constituents** dynamically and runs a full Warren Buffett valuation across all members."
+        "Fetches the  **live FTSE 100 index constituents**  dynamically and runs a full Warren Buffett valuation across all members."
     )
 
     with st.spinner("Fetching live FTSE 100 constituent list..."):
@@ -932,13 +991,13 @@ with tab3:
             mime="text/csv",
         )
 
-# ==========================================
-# TAB 4: LIVE S&P 500 SCREENER
-# ==========================================
+### ==========================================
+### TAB 4: LIVE S&P 500 SCREENER
+### ==========================================
 with tab4:
     st.subheader("🇺🇸 Live S&P 500 Index Screener")
     st.markdown(
-        "Fetches the **live S&P 500 index constituents** dynamically and runs a full Warren Buffett valuation across all members."
+        "Fetches the  **live S&P 500 index constituents**  dynamically and runs a full Warren Buffett valuation across all members."
     )
 
     with st.spinner("Fetching live S&P 500 constituent list..."):
@@ -986,3 +1045,8 @@ with tab4:
             file_name="sp500_live_buffett_scan.csv",
             mime="text/csv",
         )
+```[cite: 4]
+
+### How to Apply It
+* **Overwrite your script:** Paste this code into the local file you pass to `streamlit run` (such as `ShareApp.py` or `ShareApp.txt`) and save it[cite: 4].
+* **Restart Streamlit:** Stop the running app (`Ctrl + C`) and start it again so it loads the updated script[cite: 4].

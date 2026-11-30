@@ -409,8 +409,8 @@ def calculate_buffett_value(
             "Buy Price": None,
             "Upside (%)": None,
             "Div Yield (%)": None,
-            "Annual Price Chg (%)": None,
-            "Current Revenue Pred (%)": None,
+            "Annual Chg (%)": None,
+            "Pred revenue (%)": None,
             "Ex-Div Date": "N/A",
             "Next Earnings Date": "N/A",
             "Status": "ERROR (Rate-Limited/Unavailable)",
@@ -464,8 +464,8 @@ def calculate_buffett_value(
             "Buy Price": None,
             "Upside (%)": None,
             "Div Yield (%)": div_yield_pct,
-            "Annual Price Chg (%)": annual_price_chg,
-            "Current Revenue Pred (%)": current_rev_pred,
+            "Annual Chg (%)": annual_price_chg,
+            "Pred revenue (%)": current_rev_pred,
             "Ex-Div Date": ex_div_date_str,
             "Next Earnings Date": next_earnings_date_str,
             "Status": "ERROR (Missing Price/Shares)",
@@ -524,8 +524,8 @@ def calculate_buffett_value(
             "Buy Price": None,
             "Upside (%)": None,
             "Div Yield (%)": div_yield_pct,
-            "Annual Price Chg (%)": annual_price_chg,
-            "Current Revenue Pred (%)": current_rev_pred,
+            "Annual Chg (%)": annual_price_chg,
+            "Pred revenue (%)": current_rev_pred,
             "Ex-Div Date": ex_div_date_str,
             "Next Earnings Date": next_earnings_date_str,
             "Status": "N/A (Data Unavailable)",
@@ -583,8 +583,8 @@ def calculate_buffett_value(
         "Buy Price": buy_price,
         "Upside (%)": upside,
         "Div Yield (%)": div_yield_pct,
-        "Annual Price Chg (%)": annual_price_chg,
-        "Current Revenue Pred (%)": current_rev_pred,
+        "Annual Chg (%)": annual_price_chg,
+        "Pred revenue (%)": current_rev_pred,
         "Ex-Div Date": ex_div_date_str,
         "Next Earnings Date": next_earnings_date_str,
         "Status": status,
@@ -614,8 +614,8 @@ def render_valuation_table(df):
         "Buy Price": "{:.2f}",
         "Upside (%)": "{:.2f}",
         "Div Yield (%)": "{:.2f}",
-        "Annual Price Chg (%)": "{:.2f}",
-        "Current Revenue Pred (%)": "{:.2f}",
+        "Annual Chg (%)": "{:.2f}",
+        "Pred revenue (%)": "{:.2f}",
     }
 
     styled_df = df.style.format(format_dict, na_rep="N/A").map(color_status, subset=["Status"])
@@ -643,13 +643,13 @@ def render_valuation_table(df):
                 value="N/A"
             )
 
-    if "Current Revenue Pred (%)" in df.columns:
+    if "Pred revenue (%)" in df.columns:
         valid_rev_df = df[
-            df["Current Revenue Pred (%)"].notna() &
-            (df["Current Revenue Pred (%)"] != "N/A") &
-            (df["Current Revenue Pred (%)"] != "")
+            df["Pred revenue (%)"].notna() &
+            (df["Pred revenue (%)"] != "N/A") &
+            (df["Pred revenue (%)"] != "")
         ]
-        valid_rev_preds = pd.to_numeric(valid_rev_df["Current Revenue Pred (%)"], errors="coerce").dropna()
+        valid_rev_preds = pd.to_numeric(valid_rev_df["Pred revenue (%)"], errors="coerce").dropna()
         if not valid_rev_preds.empty:
             total_rev_pred = valid_rev_preds.mean()
             col_m2.metric(
@@ -789,8 +789,8 @@ with tab1:
             f"{curr}{val['Buy Price']:.2f}" if val["Buy Price"] is not None else "N/A",
         )
         col9.metric("Annual Div Yield", f"{val['Div Yield (%)']:.2f}%" if isinstance(val["Div Yield (%)"], (int, float)) else "N/A")
-        col10.metric("1Y Price Chg", f"{val['Annual Price Chg (%)']:.2f}%" if isinstance(val["Annual Price Chg (%)"], (int, float)) else "N/A")
-        col11.metric("Revenue Pred", f"{val['Current Revenue Pred (%)']:.2f}%" if isinstance(val["Current Revenue Pred (%)"], (int, float)) else "N/A")
+        col10.metric("1Y Price Chg", f"{val['Annual Chg (%)']:.2f}%" if isinstance(val["Annual Chg (%)"], (int, float)) else "N/A")
+        col11.metric("Revenue Pred", f"{val['Pred revenue (%)']:.2f}%" if isinstance(val["Pred revenue (%)"], (int, float)) else "N/A")
         col12.metric("Ex-Div Date", val["Ex-Div Date"])
         col13.metric("Next Earnings", val.get("Next Earnings Date", "N/A"))
 
@@ -1045,3 +1045,4 @@ with tab4:
             file_name="sp500_live_buffett_scan.csv",
             mime="text/csv",
         )
+```[cite: 5]

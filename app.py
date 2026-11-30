@@ -1045,7 +1045,6 @@ with tab4:
             file_name="sp500_live_buffett_scan.csv",
             mime="text/csv",
         )
-```[cite: 4]
 
 ### Quick Checklist Before Deploying
 * Copy from inside the code block above (not the surrounding message text) into `app.py`[cite: 4].

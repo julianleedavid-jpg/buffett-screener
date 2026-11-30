@@ -1046,7 +1046,4 @@ with tab4:
             mime="text/csv",
         )
 
-### Quick Checklist Before Deploying
-* Copy from inside the code block above (not the surrounding message text) into `app.py`[cite: 4].
-* Make sure no backtick lines (` ``` `) appear anywhere inside `app.py`[cite: 4].
-* Commit and push to your repository so Streamlit Community Cloud picks up the change[cite: 4].
+

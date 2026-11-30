@@ -1045,4 +1045,3 @@ with tab4:
             file_name="sp500_live_buffett_scan.csv",
             mime="text/csv",
         )
-```[cite: 5]
